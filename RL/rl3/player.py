@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+#!/usr/bin/env python3
 import random
 import numpy as np
 
@@ -157,7 +158,8 @@ class PlayerControllerRL(PlayerController, FishesModelling):
         self.allowed_movements()
         # ADD YOUR CODE SNIPPET BETWEEN EX. 2.1
         # Initialize a numpy array with ns state rows and na state columns with float values from 0.0 to 1.0.
-        Q = None
+        #Q = None
+        Q = np.random.random((ns, na))
         # ADD YOUR CODE SNIPPET BETWEEN EX. 2.1
 
         for s in range(ns):
@@ -168,7 +170,7 @@ class PlayerControllerRL(PlayerController, FishesModelling):
 
         Q_old = Q.copy()
 
-        diff = np.infty
+        diff = float('inf')
         end_episode = False
 
         init_pos_tuple = self.settings.init_pos_diver
@@ -182,7 +184,7 @@ class PlayerControllerRL(PlayerController, FishesModelling):
         # ADD YOUR CODE SNIPPET BETWEEN EX. 2.3
         # Change the while loop to incorporate a threshold limit, to stop training when the mean difference
         # in the Q table is lower than the threshold
-        while episode <= self.episode_max:
+        while episode < self.episode_max and diff >= self.threshold: #changed in < and add stop training if its stable the Q table
             # ADD YOUR CODE SNIPPET BETWEENEX. 2.3
 
             s_current = init_pos
@@ -194,7 +196,8 @@ class PlayerControllerRL(PlayerController, FishesModelling):
 
                 # ADD YOUR CODE SNIPPET BETWEEN EX 2.1 and 2.2
                 # Chose an action from all possible actions
-                action = None
+                action = int(np.nanargmax(Q[s_current])) #greedy
+                #action = None
                 # ADD YOUR CODE SNIPPET BETWEEN EX 2.1 and 2.2
 
                 # ADD YOUR CODE SNIPPET BETWEEN EX 5
@@ -216,6 +219,13 @@ class PlayerControllerRL(PlayerController, FishesModelling):
 
                 # ADD YOUR CODE SNIPPET BETWEEN EX. 2.2
                 # Implement the Bellman Update equation to update Q
+                if end_episode:
+                    target = R
+                else:
+                    best_next_value = np.nanmax(Q[s_next])
+                    target = R + discount * best_next_value
+
+                Q[s_current, action] += lr * (target - Q[s_current, action])
                 # ADD YOUR CODE SNIPPET BETWEEN EX. 2.2
 
                 s_current = s_next
@@ -224,8 +234,9 @@ class PlayerControllerRL(PlayerController, FishesModelling):
 
             # ADD YOUR CODE SNIPPET BETWEEN EX. 2.3
             # Compute the absolute value of the mean between the Q and Q-old
-            diff = 100
-            # ADD YOUR CODE SNIPPET BETWEEN EX. 2.3
+            #MODIFIED
+            diff = np.nanmean(np.abs(Q - Q_old)) #now the diff is not 100 (check only on episode) but also on how 
+            #much the tabel is really changed
             Q_old[:] = Q
             print(
                 "Episode: {}, Steps {}, Diff: {:6e}, Total Reward: {}, Total Steps {}"
@@ -280,33 +291,33 @@ class PlayerControllerRandom(PlayerController):
         steps = 0
         current_total_steps = 0
         end_episode = False
-        # ADD YOUR CODE SNIPPET BETWEEN EX. 1.2
-        # Initialize a numpy array with ns state rows and na state columns with zeros
-        # ADD YOUR CODE SNIPPET BETWEEN EX. 1.2
 
-        while episode <= self.episode_max:
+        # EX. 1.2: count how often each action is chosen in each state
+        n = np.zeros((ns, na), dtype=int)
+
+        while episode < self.episode_max:
             s_current = init_pos
             R_total = 0
             steps = 0
+
             while not end_episode:
-                # all possible actions
                 possible_actions = self.allowed_moves[s_current]
 
-                # ADD YOUR CODE SNIPPET BETWEEN EX. 1.2
-                # Chose an action from all possible actions and add to the counter of actions per state
-                action = None
-                # ADD YOUR CODE SNIPPET BETWEEN EX. 1.2
+                # EX. 1.2: choose a legal action and count it in the current state
+                action = np.random.choice(possible_actions)
+                n[s_current, action] += 1
 
                 action_str = self.action_list[action]
                 msg = {"action": action_str, "exploration": True}
                 self.sender(msg)
 
-                # wait response from game
+                # Receive the reward, next state, and episode-end flag
                 msg = self.receiver()
                 R = msg["reward"]
                 s_next_tuple = msg["state"]
                 end_episode = msg["end_episode"]
                 s_next = self.ind2state[s_next_tuple]
+
                 s_current = s_next
                 R_total += R
                 current_total_steps += 1
