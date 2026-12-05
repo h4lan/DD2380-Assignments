@@ -1,2 +1,5 @@
 # Config
 .vscode
+
+# Generated files
+**/__pycache__
